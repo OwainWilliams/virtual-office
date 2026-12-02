@@ -192,6 +192,8 @@ Once Claudiu is in:
   (or whichever) until the task ends.
 - A laptop lid turns red while that task's latest test run is failing, and shows a green
   light once it passes.
+- Click the ball and the dog runs to it, picks it up in its mouth and brings it back to your office door. Every minute or two the pet Claude throws it for the dog too.
+- In December, click the Christmas tree and everyone who is idle (and you) walks to the middle of the floor for a snowball fight.
 - When a pull request is merged, confetti falls and the dog gets the zoomies.
 - The contractor beams in and out like a transporter when a review starts and ends.
 - Click any plant and the contractor drops in for 30 seconds, even with no review to do.

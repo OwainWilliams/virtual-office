@@ -32,7 +32,41 @@ function inline(text) {
   return fragment;
 }
 
-/** Renders an agent's message as a fragment of paragraphs, lists and code blocks. */
+const SEPARATOR = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+const cells = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim());
+
+/** A pipe table: a header row, a separator row of dashes, then body rows. */
+function table(header, separator, rows) {
+  const align = cells(separator).map((cell) => (/^:-+:$/.test(cell) ? 'center' : /-:$/.test(cell) ? 'right' : ''));
+  const wrap = element('div', 'table-wrap');
+  const node = element('table');
+  const head = element('tr');
+  cells(header).forEach((cell, column) => {
+    const th = element('th');
+    th.append(inline(cell));
+    if (align[column]) th.style.textAlign = align[column];
+    head.append(th);
+  });
+  const thead = element('thead');
+  thead.append(head);
+  node.append(thead);
+  const body = element('tbody');
+  for (const row of rows) {
+    const tr = element('tr');
+    cells(row).forEach((cell, column) => {
+      const td = element('td');
+      td.append(inline(cell));
+      if (align[column]) td.style.textAlign = align[column];
+      tr.append(td);
+    });
+    body.append(tr);
+  }
+  node.append(body);
+  wrap.append(node);
+  return wrap;
+}
+
+/** Renders an agent's message as a fragment of paragraphs, lists, tables and code blocks. */
 export function rich(text) {
   const fragment = document.createDocumentFragment();
   const lines = String(text).replace(/\r\n/g, '\n').split('\n');
@@ -49,6 +83,18 @@ export function rich(text) {
       for (index += 1; index < lines.length && !/^\s*```/.test(lines[index]); index += 1) code.push(lines[index]);
       close();
       fragment.append(element('pre', '', code.join('\n')));
+      continue;
+    }
+    if (line.includes('|') && index + 1 < lines.length && SEPARATOR.test(lines[index + 1]) && lines[index + 1].includes('-')) {
+      const rows = [];
+      let next = index + 2;
+      while (next < lines.length && lines[next].includes('|') && lines[next].trim()) {
+        rows.push(lines[next]);
+        next += 1;
+      }
+      close();
+      fragment.append(table(line, lines[index + 1], rows));
+      index = next - 1;
       continue;
     }
     const item = /^\s*(?:([-*•])|(\d+)[.)])\s+(.*)$/.exec(line);

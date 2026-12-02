@@ -135,6 +135,13 @@ export function createScene(canvas) {
   let agents = {};
   let seasons = { christmas: 'auto', rabbit: 'auto' }; // from the config: true, false or "auto" (follow the date)
   let christmasOn = false; // worked out at the start of every frame
+  // Click the tree and whoever is idle heads to the middle of the floor for a snowball fight.
+  const FIGHT_CENTRE = { x: 200, y: 150 };
+  const FIGHT_TIME = 10000;
+  const SNOWBALL_FLIGHT = 650;
+  let snowFight = null; // { fighters: [ids], nextThrow }
+  const snowballs = []; // { from, to, start }
+  const splats = []; // { x, y, start }
   let rabbitOn = false;
   let latitude = 51.5; // where the office is, for the windows; config.json can change it
   let board = null;
@@ -158,7 +165,9 @@ export function createScene(canvas) {
     { x: 150, y: 148 }, { x: 250, y: 148 }, { x: 336, y: 150 }, { x: 170, y: 170 }, { x: 262, y: 168 },
     { x: 60, y: 156 }, { x: 100, y: 102 }, { x: 300, y: 120 }, { x: 330, y: 132 }, { x: 386, y: 238 },
   ];
-  const ball = { x: 386, y: 238, fromX: 386, fromY: 238, thrownAt: -BALL_FLIGHT };
+  const ball = { x: 386, y: 238, fromX: 386, fromY: 238, thrownAt: -BALL_FLIGHT, carried: false }; // carried: in the dog's mouth
+  const DROP_SPOT = { x: 96, y: 130 }; // where the dog brings the ball when you throw it: just outside your office
+  let nextClaudeThrow = performance.now() + between(25000, 50000); // the pet Claude throws it now and then too
   // The water cooler: click it and it spills; the Claude spark comes to mop it up.
   const COOLER = { x: 366, y: 43 };
   const PUDDLE = { x: 368, y: 66 };
@@ -484,6 +493,7 @@ export function createScene(canvas) {
 
   /** Where the ball is right now: on the floor, or part-way through a throw with a hop. */
   function ballPosition(time) {
+    if (ball.carried) return { x: dog.x + dog.facing * 11, y: dog.y - 3, height: 0 }; // held in the dog's mouth
     const progress = Math.min((time - ball.thrownAt) / BALL_FLIGHT, 1);
     if (reducedMotion || progress >= 1) return { x: ball.x, y: ball.y, height: 0 };
     // One big arc, then a small bounce at the end.
@@ -505,18 +515,36 @@ export function createScene(canvas) {
     box(x - 1, top + 1, 1, 1, '#ffb3ad');
   }
 
-  function throwBall(time) {
-    const here = ballPosition(time);
+  /**
+   * Throws the ball. The dog runs to it, picks it up in its mouth and trots it back: to just outside your
+   * office when you throw it, or to the pet Claude's feet when the Claude throws it.
+   */
+  function throwBall(time, thrower = null) {
+    if (ball.carried) return;
+    const here = thrower ? { x: thrower.x + 6, y: thrower.y } : ballPosition(time);
     const landing = pick(BALL_SPOTS.filter((candidate) => Math.hypot(candidate.x - here.x, candidate.y - here.y) > 60));
-    const spot = { x: landing.x - 9, y: landing.y }; // the dog stops just beside the ball
+    const bringBack = thrower ? { x: Math.max(12, thrower.x - 16), y: thrower.y + 4 } : DROP_SPOT;
+    const fetchSpot = { x: landing.x - 11, y: landing.y }; // the dog stops with its nose on the ball
     Object.assign(ball, { fromX: here.x, fromY: here.y, x: landing.x, y: landing.y, thrownAt: time });
     if (reducedMotion) {
       // No running about: the dog is simply next to the ball again.
-      Object.assign(dog, { x: spot.x, y: spot.y, state: 'sit', lovedUntil: time + 1500 });
+      Object.assign(dog, { x: fetchSpot.x, y: fetchSpot.y, facing: 1, state: 'sit', lovedUntil: time + 1500 });
       return;
     }
     dog.fetching = true;
-    sendPet(dog, spot, 'sit', 9000);
+    sendPet(dog, fetchSpot, 'sit', 9000);
+    dog.onArrive = () => {
+      dog.facing = 1;
+      ball.carried = true; // picked up
+      dog.fetching = true;
+      sendPet(dog, bringBack, 'sit', 9000);
+      dog.onArrive = (later) => {
+        ball.carried = false; // dropped on the floor in front of its nose
+        Object.assign(ball, { x: dog.x + dog.facing * 13, y: dog.y, thrownAt: -BALL_FLIGHT });
+        Object.assign(ball, { fromX: ball.x, fromY: ball.y });
+        dog.lovedUntil = later + 1500;
+      };
+    };
   }
 
   /** The office dog: a Romanian Mioritic Shepherd, big and shaggy, cream with grey shading, a fringe over its eyes and a bushy tail. */
@@ -591,6 +619,7 @@ export function createScene(canvas) {
     box(x - 4, y - 8, 9, 6, coat); // body
     box(x - 5, y - 6, 1, 2, coat); // arms
     box(x + 5, y - 6, 1, 2, coat);
+    if (time < (claude.throwUntil || 0)) box(x + 5, y - 11, 1, 5, coat); // arm raised to throw
     box(x - 3, y - 6, 1, 2, '#000000'); // eyes
     box(x + 3, y - 6, 1, 2, '#000000');
     // Four legs; when walking, the outer pair and the inner pair take turns to lift.
@@ -667,7 +696,7 @@ export function createScene(canvas) {
         box(MEETING.x + 4, MEETING.y - 2, 3, 3, '#f5c518');
       },
     });
-    items.push({ y: ball.y - 9, paint: () => drawBall(time) });
+    items.push({ y: ball.carried ? dog.y - 7 : ballPosition(time).y - 9, paint: () => drawBall(time) }); // held in the mouth, it is drawn over the dog
     items.push({ y: dog.y - 8, paint: () => drawDog(time, frame) });
     items.push({ y: claude.y - 8, paint: () => drawClaude(time, frame) });
     if (christmasOn) items.push({ y: 224, paint: () => drawTree(frame) });
@@ -676,6 +705,19 @@ export function createScene(canvas) {
       items.push({ y: rabbit.y - 6, paint: () => drawRabbit(time) });
     }
     items.sort((first, second) => first.y - second.y).forEach((item) => item.paint());
+    for (const ball of snowballs) {
+      const progress = (time - ball.start) / SNOWBALL_FLIGHT;
+      const x = ball.from.x + (ball.to.x - ball.from.x) * progress;
+      const y = ball.from.y + (ball.to.y - ball.from.y) * progress - Math.sin(Math.PI * progress) * 16;
+      box(x - 1, y - 1, 3, 3, '#cfe6f5');
+      box(x, y, 2, 2, '#ffffff');
+    }
+    for (const splat of splats) {
+      const spread = Math.min(1, (time - splat.start) / 450);
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -2], [0, 2], [-2, 0], [2, 0]]) {
+        box(splat.x + dx * (2 + spread * 4), splat.y + dy * (2 + spread * 3), 1, 1, '#ffffff');
+      }
+    }
     for (const piece of confetti) box(piece.x, piece.y, 2, 2, piece.colour);
   }
 
@@ -733,6 +775,13 @@ export function createScene(canvas) {
   }
 
   function sendPet(pet, target, then, stay) {
+    if (pet === dog && pet.onArrive) {
+      pet.onArrive = null; // something else called the dog away mid-fetch
+      if (ball.carried) {
+        ball.carried = false;
+        Object.assign(ball, { x: pet.x + pet.facing * 13, y: pet.y, fromX: pet.x + pet.facing * 13, fromY: pet.y, thrownAt: -BALL_FLIGHT });
+      }
+    }
     pet.points = [{ x: pet.x, y: DOG_LANE }, { x: target.x, y: DOG_LANE }, { x: target.x, y: target.y }];
     pet.state = 'walk';
     pet.then = then;
@@ -748,8 +797,11 @@ export function createScene(canvas) {
           pet.fetching = false;
           pet.lovedUntil = time + 1500;
         }
+        const arrived = pet.onArrive;
+        pet.onArrive = null;
         pet.state = pet.then;
         pet.until = time + (zooming ? 200 : pet.stay);
+        arrived?.(time);
       }
     } else if (time < (pet.zoomUntil || 0)) {
       // Zoomies: dash from spot to spot until the excitement wears off.
@@ -775,8 +827,34 @@ export function createScene(canvas) {
       if (reached?.pause) walker.pauseUntil = time + reached.pause;
       reached?.arrive?.(walker, time);
     }
+    if (time > nextClaudeThrow) {
+      nextClaudeThrow = time + between(60000, 150000); // every minute or two, at random
+      const free = !reducedMotion && !ball.carried && !dog.fetching && dog.state !== 'walk' && claude.state !== 'mop' && claude.state !== 'walk' && !spill;
+      if (free) {
+        claude.throwUntil = time + 700;
+        throwBall(time, claude);
+      }
+    }
     for (const pet of livePets()) stepPet(pet, time, delta);
     for (let index = beams.length - 1; index >= 0; index -= 1) if (time - beams[index].start >= BEAM_TIME) beams.splice(index, 1);
+    if (snowFight) {
+      const standing = snowFight.fighters.filter((id) => walkers.get(id)?.pauseUntil > time);
+      if (standing.length >= 2 && time >= snowFight.nextThrow) {
+        const thrower = pick(standing);
+        const target = pick(standing.filter((id) => id !== thrower));
+        const [from, to] = [walkers.get(thrower), walkers.get(target)];
+        snowballs.push({ from: { x: from.x, y: from.y - 10 }, to: { x: to.x + between(-2, 2), y: to.y - 8 }, start: time });
+        snowFight.nextThrow = time + between(200, 480);
+      }
+      if (!snowFight.fighters.some((id) => walkers.has(id))) snowFight = null;
+    }
+    for (let index = snowballs.length - 1; index >= 0; index -= 1) {
+      if (time - snowballs[index].start >= SNOWBALL_FLIGHT) {
+        splats.push({ x: snowballs[index].to.x, y: snowballs[index].to.y, start: time });
+        snowballs.splice(index, 1);
+      }
+    }
+    for (let index = splats.length - 1; index >= 0; index -= 1) if (time - splats[index].start > 450) splats.splice(index, 1);
     if (guestUntil && time >= guestUntil) {
       guestUntil = 0; // the visit is over: beam out
       beams.push({ id: 'reviewer', mode: 'out', start: time });
@@ -817,7 +895,7 @@ export function createScene(canvas) {
     const overPet = livePets().some((candidate) => Math.abs(x - candidate.x) <= 11 && Math.abs(y - (candidate.y - 6)) <= 10);
     const overCooler = x >= 357 && x <= 375 && y >= 28 && y <= 58;
     const overPlant = PLANTS.some(([plantX, plantY]) => Math.abs(x - plantX) <= 7 && y >= plantY - 14 && y <= plantY + 7);
-    canvas.style.cursor = overBall || overPet || overCooler || overPlant ? 'pointer' : '';
+    canvas.style.cursor = overBall || overPet || overCooler || overPlant || overTree(x, y) ? 'pointer' : '';
   });
 
   // Click the ball to throw it for the dog, or click a pet to give it a pat.
@@ -832,6 +910,10 @@ export function createScene(canvas) {
       return;
     }
     const pet = livePets().find((candidate) => Math.abs(x - candidate.x) <= 11 && Math.abs(y - (candidate.y - 6)) <= 10);
+    if (!pet && overTree(x, y)) {
+      startSnowFight(now);
+      return;
+    }
     if (!pet && x >= 357 && x <= 375 && y >= 28 && y <= 58) {
       spillWater(now);
       return;
@@ -855,6 +937,34 @@ export function createScene(canvas) {
     if (existing >= 0) beams.splice(existing, 1);
     beams.push({ id: 'reviewer', mode: 'in', start: now });
     guestUntil = now + GUEST_TIME;
+  }
+
+  const overTree = (x, y) => christmasOn && x >= 30 && x <= 62 && y >= 194 && y <= 228;
+
+  /** Everyone who is idle (and you) walks to the middle of the floor and throws snow at each other. */
+  function startSnowFight(now) {
+    if (reducedMotion || snowFight || !christmasOn) return;
+    // Staff are always at their desks; the contractor and the guest only count while they are actually in.
+    const here = (id) => !VISITORS.includes(id) || inOffice(agents[id], id) || (id === 'reviewer' && guestUntil > 0);
+    const idle = Object.keys(SEATS).filter(
+      (id) => id !== 'owner' && agents[id] && agents[id].status === 'idle' && here(id) && !walkers.has(id) && !beams.some((beam) => beam.id === id),
+    );
+    if (!idle.length) return;
+    const fighters = [...idle, ...(walkers.has('owner') ? [] : ['owner'])];
+    fighters.forEach((id, index) => {
+      const angle = (index / fighters.length) * Math.PI * 2 - Math.PI / 2;
+      const spot = { x: Math.round(FIGHT_CENTRE.x + Math.cos(angle) * 54), y: Math.round(FIGHT_CENTRE.y + Math.sin(angle) * 28) };
+      const home = standSpot(id);
+      walk(id, [
+        { x: home.x, y: CORRIDOR },
+        { x: spot.x, y: CORRIDOR },
+        { ...spot, pause: FIGHT_TIME },
+        { x: spot.x, y: CORRIDOR },
+        { x: home.x, y: CORRIDOR },
+        { x: home.x, y: home.y },
+      ]);
+    });
+    snowFight = { fighters, nextThrow: now };
   }
 
   /** Click the cooler: water goes everywhere, and the Claude spark fetches a mop. */
@@ -887,6 +997,12 @@ export function createScene(canvas) {
         const existing = beams.findIndex((beam) => beam.id === id);
         if (existing >= 0) beams.splice(existing, 1);
         beams.push({ id, mode: isHere ? 'in' : 'out', start: performance.now() });
+      }
+      if (snowFight) {
+        for (const id of snowFight.fighters) {
+          const walker = walkers.get(id);
+          if (walker?.pauseUntil && nextAgents[id] && nextAgents[id].status !== 'idle') walker.pauseUntil = 1; // back to work
+        }
       }
       agents = nextAgents;
     },

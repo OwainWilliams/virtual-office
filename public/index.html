@@ -97,6 +97,11 @@
   .rich li { margin-bottom: 3px; }
   .rich > :last-child { margin-bottom: 0; }
   .rich code, .approval code { background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font: 13px ui-monospace, Consolas, monospace; }
+  .table-wrap { overflow-x: auto; max-width: 100%; margin: 0 0 8px; }
+  .rich table { border-collapse: collapse; font-size: 13px; }
+  .rich th, .rich td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; overflow-wrap: normal; word-break: normal; }
+  .rich td { min-width: 7ch; }
+  .rich th { background: var(--page); font-weight: 600; white-space: nowrap; }
   .rich pre, .approval pre { background: var(--page); border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 0 0 8px; font: 13px/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; }
   .rich a { color: var(--accent); }
   .message.system.rich p { margin: 0; }
