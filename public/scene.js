@@ -123,6 +123,20 @@ const DOG_SPOTS = [
 ];
 
 const PLANTS = [[140, 36], [382, 36], [16, 228], [382, 208]];
+// The name tags sit under each desk and take the clicks, so nothing the ball does should leave it under one.
+const TAG_ZONES = Object.values(SEATS).map((seat) => ({ left: seat.x - 38, right: seat.x + 38, top: seat.y + 26, bottom: seat.y + 52 }));
+const underTag = (point) => TAG_ZONES.some((zone) => point.x >= zone.left && point.x <= zone.right && point.y >= zone.top && point.y <= zone.bottom);
+/** The nearest point to this one that is not under a name tag (the point itself when it is clear). */
+function clearOfTags(point) {
+  if (!underTag(point)) return point;
+  for (let reach = 4; reach <= 90; reach += 4) {
+    for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+      const candidate = { x: point.x + dx * reach, y: point.y + dy * reach };
+      if (candidate.x >= 10 && candidate.x <= WIDTH - 10 && candidate.y >= 32 && candidate.y <= HEIGHT - 8 && !underTag(candidate)) return candidate;
+    }
+  }
+  return point;
+}
 const standSpot = (id) => ({ x: SEATS[id].x + 28, y: SEATS[id].y + 8 });
 const between = (low, high) => low + Math.random() * (high - low);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -522,8 +536,8 @@ export function createScene(canvas) {
   function throwBall(time, thrower = null) {
     if (ball.carried) return;
     const here = thrower ? { x: thrower.x + 6, y: thrower.y } : ballPosition(time);
-    const landing = pick(BALL_SPOTS.filter((candidate) => Math.hypot(candidate.x - here.x, candidate.y - here.y) > 60));
-    const bringBack = thrower ? { x: Math.max(12, thrower.x - 16), y: thrower.y + 4 } : DROP_SPOT;
+    const landing = clearOfTags(pick(BALL_SPOTS.filter((candidate) => Math.hypot(candidate.x - here.x, candidate.y - here.y) > 60)));
+    const bringBack = clearOfTags(thrower ? { x: Math.max(12, thrower.x - 16), y: thrower.y + 4 } : DROP_SPOT);
     const fetchSpot = { x: landing.x - 11, y: landing.y }; // the dog stops with its nose on the ball
     Object.assign(ball, { fromX: here.x, fromY: here.y, x: landing.x, y: landing.y, thrownAt: time });
     if (reducedMotion) {
@@ -540,7 +554,7 @@ export function createScene(canvas) {
       sendPet(dog, bringBack, 'sit', 9000);
       dog.onArrive = (later) => {
         ball.carried = false; // dropped on the floor in front of its nose
-        Object.assign(ball, { x: dog.x + dog.facing * 13, y: dog.y, thrownAt: -BALL_FLIGHT });
+        Object.assign(ball, clearOfTags({ x: dog.x + dog.facing * 13, y: dog.y }), { thrownAt: -BALL_FLIGHT });
         Object.assign(ball, { fromX: ball.x, fromY: ball.y });
         dog.lovedUntil = later + 1500;
       };
@@ -779,7 +793,8 @@ export function createScene(canvas) {
       pet.onArrive = null; // something else called the dog away mid-fetch
       if (ball.carried) {
         ball.carried = false;
-        Object.assign(ball, { x: pet.x + pet.facing * 13, y: pet.y, fromX: pet.x + pet.facing * 13, fromY: pet.y, thrownAt: -BALL_FLIGHT });
+        const rest = clearOfTags({ x: pet.x + pet.facing * 13, y: pet.y });
+        Object.assign(ball, { x: rest.x, y: rest.y, fromX: rest.x, fromY: rest.y, thrownAt: -BALL_FLIGHT });
       }
     }
     pet.points = [{ x: pet.x, y: DOG_LANE }, { x: target.x, y: DOG_LANE }, { x: target.x, y: target.y }];
@@ -976,6 +991,17 @@ export function createScene(canvas) {
   }
 
   return {
+    /** A click that landed on a name tag may still be a click on the ball behind it: throw it if so. */
+    pokeBall(clientX, clientY) {
+      const bounds = canvas.getBoundingClientRect();
+      const x = ((clientX - bounds.left) / bounds.width) * WIDTH;
+      const y = ((clientY - bounds.top) / bounds.height) * HEIGHT;
+      const now = performance.now();
+      const spot = ballPosition(now);
+      if (ball.carried || Math.abs(x - spot.x) > 8 || Math.abs(y - (spot.y - 3 - spot.height)) > 8) return false;
+      throwBall(now);
+      return true;
+    },
     setSeasons(value) {
       if (value && typeof value === 'object') seasons = { ...seasons, ...value };
     },

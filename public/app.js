@@ -38,7 +38,11 @@ for (const [id, seat] of Object.entries(SEATS)) {
   tag.type = 'button';
   tag.style.left = `${(seat.x / WIDTH) * 100}%`;
   tag.style.top = `${((seat.y + 30) / HEIGHT) * 100}%`;
-  tag.addEventListener('click', () => (id === 'owner' ? openTerminal() : showLog(id)));
+  tag.addEventListener('click', (event) => {
+    if (scene.pokeBall(event.clientX, event.clientY)) return; // the ball is behind this tag
+    if (id === 'owner') openTerminal();
+    else showLog(id);
+  });
   const bubble = element('div', 'bubble');
   bubble.style.left = `${(seat.x / WIDTH) * 100}%`;
   bubble.style.top = `${((seat.y - 16) / HEIGHT) * 100}%`;
