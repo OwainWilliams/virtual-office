@@ -131,7 +131,12 @@ function openOffice(id) {
 const viewed = (socket) => offices.get(socket.projectId) || null;
 
 const projectList = () =>
-  registry.projects.map(({ id, name }) => ({ id, name, busy: Boolean(offices.get(id)?.busy()) }));
+  registry.projects.map(({ id, name }) => ({
+    id,
+    name,
+    busy: Boolean(offices.get(id)?.busy()),
+    waiting: Boolean(offices.get(id)?.questions.some((question) => !question.answer)),
+  }));
 
 // Open the one last in view; the rest open when first visited, or when adopt needs them.
 if (registry.active) openOffice(registry.active);

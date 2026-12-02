@@ -521,7 +521,9 @@ byId('terminal-close').addEventListener('click', () => byId('terminal-dialog').c
 function renderProjects(projects) {
   byId('project').replaceChildren(
     ...projects.map((project) => {
-      const option = element('option', '', project.busy && project.id !== state.project ? `${project.name} (working)` : project.name);
+      const other = project.id !== state.project;
+      const mark = other && project.waiting ? ' (needs you)' : other && project.busy ? ' (working)' : '';
+      const option = element('option', '', project.name + mark);
       option.value = project.id;
       option.selected = project.id === state.project;
       return option;
