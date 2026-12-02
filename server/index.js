@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Office } from './office.js';
 import { loadConfig } from './config.js';
+import { Terminal } from './terminal.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dataDirectory = process.env.OFFICE_DATA || path.join(root, 'data');
@@ -102,6 +103,9 @@ const broadcast = (message) => {
   for (const client of sockets.clients) if (client.readyState === 1) client.send(data);
 };
 
+// The terminal behind your own name tag. Off unless the config turns it on: it runs any command you type.
+const terminal = new Terminal((kind, text = '', code) => broadcast({ type: 'terminal', payload: { kind, text, code } }));
+
 const openOffice = () =>
   new Office(config, registry.projects.find((project) => project.id === registry.active), dataDirectory, broadcast);
 // With no project yet the office stays closed and the page asks for the first one.
@@ -124,7 +128,11 @@ const setupSnapshot = () => ({
 
 const snapshot = () => ({
   type: 'snapshot',
-  payload: { ...(office ? office.snapshot() : setupSnapshot()), projects: registry.projects.map(({ id, name }) => ({ id, name })) },
+  payload: {
+    ...(office ? office.snapshot() : setupSnapshot()),
+    terminal: Boolean(config.allowTerminal),
+    projects: registry.projects.map(({ id, name }) => ({ id, name })),
+  },
 });
 
 function switchProject(id) {
@@ -151,6 +159,11 @@ sockets.on('connection', (socket) => {
     const notice = (problem) => socket.send(JSON.stringify({ type: 'notice', payload: problem }));
 
     if (!office && !['addProject'].includes(message.type)) return notice('Add your first project to open the office.');
+    if (message.type === 'terminal' && text) {
+      if (!config.allowTerminal) notice('The terminal is turned off. Set "allowTerminal": true in config.local.json and restart the office.');
+      else terminal.run(text, office.project.path);
+    }
+    if (message.type === 'terminalStop' && config.allowTerminal) terminal.stop();
     if (message.type === 'chat' && text) office.ownerMessage(text);
     if (message.type === 'answer' && text && field('id', 64)) office.ownerAnswer(field('id', 64), text);
     if (message.type === 'direct' && text && field('id', 64)) office.directMessage(field('id', 64), text);

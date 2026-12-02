@@ -38,8 +38,7 @@ for (const [id, seat] of Object.entries(SEATS)) {
   tag.type = 'button';
   tag.style.left = `${(seat.x / WIDTH) * 100}%`;
   tag.style.top = `${((seat.y + 30) / HEIGHT) * 100}%`;
-  if (id === 'owner') tag.disabled = true;
-  else tag.addEventListener('click', () => showLog(id));
+  tag.addEventListener('click', () => (id === 'owner' ? openTerminal() : showLog(id)));
   const bubble = element('div', 'bubble');
   bubble.style.left = `${(seat.x / WIDTH) * 100}%`;
   bubble.style.top = `${((seat.y - 16) / HEIGHT) * 100}%`;
@@ -53,6 +52,8 @@ function renderFloor() {
   scene.update(state.agents);
   const ownerTag = tags.owner;
   ownerTag.replaceChildren(element('strong', '', state.owner), element('span', '', 'You'));
+  ownerTag.title = 'Open a terminal in the project folder';
+  ownerTag.setAttribute('aria-label', state.owner + ', open a terminal');
   // A desk the running office does not know about (an older server) gets no empty tag.
   for (const [id, tag] of Object.entries(tags)) tag.hidden = id !== 'owner' && (!state.agents[id] || (id === 'guest' && !state.agents.guest.adopted));
   let working = 0;
@@ -452,6 +453,64 @@ byId('direct-form').addEventListener('submit', (event) => {
 byId('drawer-close').addEventListener('click', () => byId('drawer').close());
 byId('drawer').addEventListener('close', () => (openLog = null));
 
+// ---- terminal (click your own name) -----------------------------------------
+
+const terminalOut = byId('terminal-out');
+const commandHistory = [];
+let historyPosition = 0;
+
+function terminalAppend(text, className) {
+  terminalOut.append(element('span', className || '', text));
+  while (terminalOut.childNodes.length > 3000) terminalOut.firstChild.remove();
+  terminalOut.scrollTop = terminalOut.scrollHeight;
+}
+
+function openTerminal() {
+  const enabled = Boolean(state.terminal);
+  byId('terminal-input').disabled = !enabled;
+  byId('terminal-run').disabled = !enabled;
+  byId('terminal-off').hidden = enabled;
+  byId('terminal-folder').textContent = state.projectFolder || '';
+  if (!terminalOut.childNodes.length && enabled) {
+    terminalAppend('Runs in ' + state.projectFolder + '. It cannot answer questions, so commands that wait for typing will need Stop. Type /help.\n', 'meta');
+  }
+  const dialog = byId('terminal-dialog');
+  if (!dialog.open) dialog.showModal();
+  if (enabled) byId('terminal-input').focus();
+}
+
+function terminalEvent(payload) {
+  if (payload.kind === 'start') {
+    byId('terminal-stop').hidden = false;
+    terminalAppend('\n> ' + payload.text + '\n', 'cmd');
+  } else if (payload.kind === 'out') {
+    terminalAppend(payload.text);
+  } else if (payload.kind === 'exit') {
+    byId('terminal-stop').hidden = true;
+    terminalAppend('[' + (payload.text || 'finished') + ', exit code ' + payload.code + ']\n', 'meta');
+  }
+}
+
+byId('terminal-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const input = byId('terminal-input');
+  const command = input.value.trim();
+  if (!command) return;
+  commandHistory.push(command);
+  historyPosition = commandHistory.length;
+  send({ type: 'terminal', text: command });
+  input.value = '';
+});
+byId('terminal-input').addEventListener('keydown', (event) => {
+  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+  event.preventDefault();
+  historyPosition = Math.max(0, Math.min(commandHistory.length, historyPosition + (event.key === 'ArrowUp' ? -1 : 1)));
+  event.target.value = commandHistory[historyPosition] || '';
+});
+byId('terminal-stop').addEventListener('click', () => send({ type: 'terminalStop' }));
+byId('terminal-clear').addEventListener('click', () => terminalOut.replaceChildren());
+byId('terminal-close').addEventListener('click', () => byId('terminal-dialog').close());
+
 // ---- live connection ------------------------------------------------------
 
 function handle({ type, payload }) {
@@ -460,6 +519,8 @@ function handle({ type, payload }) {
     if (payload.officeName) state.officeName = payload.officeName; // set by "officeName" in config.json
     state.project = payload.project;
     state.setup = Boolean(payload.setup);
+    state.terminal = Boolean(payload.terminal);
+    state.projectFolder = payload.projectFolder || '';
     scene.setLatitude(payload.latitude); // sets how long the windows stay light
     state.agents = Object.fromEntries(payload.agents.map((agent) => [agent.id, agent]));
     state.chat = payload.chat;
@@ -485,6 +546,8 @@ function handle({ type, payload }) {
     byId('project-welcome').hidden = !state.setup;
     byId('project-cancel').hidden = state.setup;
     if (state.setup && !byId('project-dialog').open) byId('project-dialog').showModal();
+  } else if (type === 'terminal') {
+    terminalEvent(payload);
   } else if (type === 'agent') {
     state.agents[payload.id] = payload;
     renderFloor();

@@ -128,6 +128,12 @@
   .entry.you { border-color: var(--accent); font-weight: 600; }
   .entry.office { color: var(--muted); font-style: italic; }
   .direct { display: flex; gap: 8px; position: sticky; bottom: 0; padding-top: 10px; background: var(--panel, inherit); }
+  #terminal-dialog { width: min(900px, 94vw); }
+  #terminal-out { margin: 0; padding: 12px 16px; background: var(--page); font: 13px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; height: 50vh; overflow: auto; }
+  #terminal-out .cmd { color: var(--accent); font-weight: 600; }
+  #terminal-out .meta { color: var(--muted); }
+  .terminal-note { margin: 0; padding: 10px 16px; color: var(--waiting); }
+  #terminal-form { padding: 10px 16px; }
   .direct input { flex: 1; min-width: 0; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; }
 
   @media (max-width: 900px) {
@@ -192,6 +198,22 @@
     <button class="button" type="button" id="board-close">Close</button>
   </header>
   <div id="board-body" class="board-body"></div>
+</dialog>
+<dialog id="terminal-dialog" aria-labelledby="terminal-title">
+  <header>
+    <h2 id="terminal-title">Terminal</h2>
+    <span class="chip" id="terminal-folder"></span>
+    <span class="spacer"></span>
+    <button class="button danger" type="button" id="terminal-stop" hidden>Stop</button>
+    <button class="button" type="button" id="terminal-clear">Clear</button>
+    <button class="button" type="button" id="terminal-close">Close</button>
+  </header>
+  <p id="terminal-off" class="terminal-note" hidden>The terminal is turned off. Add <code>"allowTerminal": true</code> to <code>config.local.json</code> and restart the office to use it. It runs any command you type, so it is off unless you ask for it.</p>
+  <pre id="terminal-out" tabindex="0" aria-live="polite"></pre>
+  <form id="terminal-form" class="direct">
+    <input id="terminal-input" autocomplete="off" spellcheck="false" aria-label="Command to run in the project folder" placeholder="Run a command, or /login /status /help">
+    <button class="button primary" id="terminal-run" type="submit">Run</button>
+  </form>
 </dialog>
 <dialog id="project-dialog" aria-labelledby="project-dialog-title">
   <form id="project-form" class="fields">

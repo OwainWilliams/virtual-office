@@ -127,6 +127,18 @@ Click the board behind the project manager to see the count per column.
 
 Each person has a colour (the shirt colour you see on the floor) and a small face. In the chat, your messages and Claudette's carry that colour and face, and when someone reports back to Claudette a report card appears with their face, name, role, the task title and the first line of the report. Click it to read the rest. Agent names in Claudette's messages are coloured too.
 
+## A terminal behind your name
+
+Click your own name tag to open a terminal in the project folder. Type any command and press Enter; the output
+streams in, Up and Down recall earlier commands, and Stop ends a command that is still running.
+
+- **It is off by default**, because it runs anything you type. Turn it on with `"allowTerminal": true` in
+  `config.local.json` and restart the office.
+- It runs one command at a time and cannot answer questions, so commands that wait for typing need Stop.
+- The Claude Code commands that have a command-line form work too: `/login`, `/logout`, `/status`, `/mcp`,
+  `/plugins`, `/doctor`, `/update` and `/version`. Other slash commands (such as `/compact`) belong in a Claude
+  session: open an agent from its name tag and type them there.
+- It uses the account of whoever started the office, so `/status` and `/login` act on that sign-in.
 ## Moving a Claude Code session into the office
 
 Start a task in Claude Code as normal, then hand it to the office. The conversation is **copied**, so the

@@ -505,6 +505,7 @@ today, what is still in progress and where it stands, what is waiting on the own
       latitude: this.config.latitude,
       owner: this.config.ownerName,
       project: this.project.id,
+      projectFolder: this.project.path,
       demo: this.demo,
       agents: Object.values(this.agents).map((agent) => agent.snapshot()),
       chat: this.chat,
