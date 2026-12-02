@@ -15,6 +15,35 @@ export const SEATS = {
   guest: { x: 372, y: 96 }, // a Claude Code session that was moved into the office sits here
 };
 const VISITORS = ['reviewer', 'guest'];
+
+/** Easter Sunday for a year (the usual Gregorian computus). */
+function easterSunday(year) {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(year, month - 1, day);
+}
+
+/** A seasonal extra is on when the config says true, off when it says false, and follows the date on "auto". */
+const seasonOn = (setting, automatic) => (setting === true || setting === 'on' ? true : setting === false || setting === 'off' ? false : automatic);
+const isDecember = (date) => date.getMonth() === 11;
+/** Easter week: from the Sunday before Easter to Easter Monday. */
+const isEasterWeek = (date) => {
+  const easter = easterSunday(date.getFullYear());
+  const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  return day >= new Date(easter.getFullYear(), easter.getMonth(), easter.getDate() - 7) && day <= new Date(easter.getFullYear(), easter.getMonth(), easter.getDate() + 1);
+};
 // The contractor is in while reviewing; the guest is in while a moved session is adopted.
 const inOffice = (agent, id) => (id === 'guest' ? Boolean(agent?.adopted) : (agent?.status || 'idle') !== 'idle');
 
@@ -104,6 +133,9 @@ export function createScene(canvas) {
   const context = canvas.getContext('2d');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let agents = {};
+  let seasons = { christmas: 'auto', rabbit: 'auto' }; // from the config: true, false or "auto" (follow the date)
+  let christmasOn = false; // worked out at the start of every frame
+  let rabbitOn = false;
   let latitude = 51.5; // where the office is, for the windows; config.json can change it
   let board = null;
   let confetti = [];
@@ -117,7 +149,8 @@ export function createScene(canvas) {
   });
   const dog = makePet('dog', DOG_BED.x, DOG_BED.y, 'sleep');
   const claude = makePet('claude', 238, 100, 'sit'); // the office's pet Claude spark
-  const pets = [dog, claude];
+  const rabbit = makePet('rabbit', 200, 140, 'sit'); // the Easter rabbit, only about in Easter week
+  const livePets = () => (rabbitOn ? [dog, claude, rabbit] : [dog, claude]);
   // The dog's ball. Click it to throw it; the dog runs after it.
   const BALL_FLIGHT = 900;
   // Where a throw can land: open floor, clear of the desks and of the name tags, which would take the click.
@@ -182,7 +215,11 @@ export function createScene(canvas) {
         box(x + 19, 12, 7, 2, '#d9eef8');
       }
       box(x + 14, 6, 2, 12, '#2c3855');
+      if (christmasOn) {
+        for (let flake = 0; flake < 7; flake += 1) box(x + 2 + ((flake * 5 + Math.floor(time / 700)) % 26), 6 + ((flake * 7 + Math.floor(time / 180)) % 11), 1, 1, '#ffffff');
+      }
     }
+    if (christmasOn) drawWallDecorations(frame);
     // board behind the project manager: one stack of notes per column, taller for more tickets
     box(284, 3, 72, 18, '#f3f1ea');
     box(284, 3, 72, 2, '#8a8f99');
@@ -242,6 +279,7 @@ export function createScene(canvas) {
       box(x - 4, y, 8, 7, '#8a5a34');
       box(x - 6, y - 9, 12, 9, '#3f8f4f');
       box(x - 3, y - 13, 6, 5, '#55ab63');
+      if (christmasOn) decoratePlant(x, y, frame);
     }
     // water cooler
     box(360, 40, 12, 16, '#e6e9ee');
@@ -307,6 +345,89 @@ export function createScene(canvas) {
       const sparkY = top - 4 + ((spark * 11 + Math.floor(time / 55) * 5) % (height + 6));
       if (spark % 3 === 0 && envelope < 0.15) continue;
       box(sparkX, sparkY, 1, spark % 4 === 0 ? 2 : 1, colours[spark % colours.length]);
+    }
+  }
+
+  /** Fairy lights along the foot of the back wall, and a wreath. */
+  function drawWallDecorations(frame) {
+    const colours = ['#ff5a4d', '#ffd84a', '#4c9aff', '#5fe08a', '#ff8fd0'];
+    for (let x = 0; x < WIDTH; x += 1) box(x, 21 + Math.round(3 * Math.sin(((x % 50) / 50) * Math.PI)), 1, 1, '#1f5a33'); // the wire
+    for (let x = 4; x < WIDTH; x += 10) {
+      const hang = 22 + Math.round(3 * Math.sin(((x % 50) / 50) * Math.PI));
+      box(x, hang, 2, 3, colours[(x / 10 + (frame % 2)) % colours.length | 0]);
+    }
+    box(90, 6, 12, 12, '#1f6b3a'); // wreath
+    box(93, 9, 6, 6, '#53648a');
+    box(91, 7, 10, 1, '#2f8f4f');
+    box(91, 16, 10, 1, '#2f8f4f');
+    box(93, 16, 6, 3, '#d6342f'); // bow
+    box(92, 8, 1, 1, '#ff5a4d');
+    box(99, 10, 1, 1, '#ffd84a');
+  }
+
+  /** Baubles, a star and a blinking light on a plant. */
+  function decoratePlant(x, y, frame) {
+    box(x - 4, y - 6, 2, 2, '#d6342f');
+    box(x + 2, y - 4, 2, 2, '#f5c518');
+    box(x - 1, y - 10, 2, 2, '#4c9aff');
+    box(x - 1, y - 17, 2, 4, '#ffd84a'); // star
+    box(x - 2, y - 15, 4, 1, '#ffd84a');
+    box(x + 4, y - 8, 1, 1, frame % 2 ? '#fff3a0' : '#ff8fd0');
+  }
+
+  /** A Christmas tree in the bottom left corner, with presents. */
+  function drawTree(frame) {
+    const x = 46;
+    const y = 224;
+    box(x - 2, y - 4, 4, 4, '#6b4423');
+    box(x - 9, y - 10, 18, 6, '#2e7d3f');
+    box(x - 7, y - 16, 14, 6, '#368a48');
+    box(x - 5, y - 21, 10, 5, '#3f9a52');
+    box(x - 3, y - 25, 6, 4, '#48a85b');
+    box(x - 1, y - 30, 2, 6, '#ffd84a'); // star
+    box(x - 3, y - 28, 6, 2, '#ffd84a');
+    const lights = [[-6, -8], [4, -9], [-3, -14], [5, -15], [-1, -19], [3, -22], [-7, -6]];
+    const colours = ['#ff5a4d', '#ffd84a', '#4c9aff', '#ff8fd0'];
+    lights.forEach(([lightX, lightY], index) => box(x + lightX, y + lightY, 2, 2, colours[(index + frame) % colours.length]));
+    box(x + 2, y - 12, 2, 2, '#d6342f'); // baubles
+    box(x - 5, y - 17, 2, 2, '#f5c518');
+    box(x - 14, y - 5, 7, 5, '#c0392b'); // presents
+    box(x - 11, y - 5, 1, 5, '#ffd84a');
+    box(x + 8, y - 4, 6, 4, '#2f6fd0');
+    box(x + 10, y - 4, 1, 4, '#f3f1ea');
+  }
+
+  /** The Easter rabbit: a small cream rabbit with long ears that hops about. */
+  function drawRabbit(time) {
+    const { x, facing } = rabbit;
+    const moving = rabbit.state === 'walk';
+    const y = rabbit.y - (moving ? Math.round(Math.abs(Math.sin(time / 110)) * 3) : 0);
+    const fur = '#f3efe8';
+    const shade = '#ddd6c8';
+    const pink = '#f2a6b5';
+    const part = (offset, top, width, height, colour) => box(facing > 0 ? x + offset : x - offset - width + 1, y + top, width, height, colour);
+    part(-4, -6, 8, 5, fur); // body
+    part(-5, -5, 3, 4, shade); // haunch
+    part(-6, -6, 2, 2, '#ffffff'); // tail
+    part(3, -8, 5, 5, fur); // head
+    part(4, -14, 2, 6, fur); // ears
+    part(6, -13, 2, 5, shade);
+    part(4, -13, 1, 4, pink);
+    part(6, -6, 1, 1, '#1d1d24'); // eye
+    part(8, -5, 1, 1, pink); // nose
+    part(-3, -1, 2, 1, shade); // feet
+    part(2, -1, 3, 1, shade);
+    drawHeart(rabbit, time);
+  }
+
+  /** Painted eggs, hidden about the floor during Easter week. */
+  function drawEggs() {
+    const eggs = [[152, 152, '#f2a6b5', '#ffffff'], [262, 176, '#ffd84a', '#d6342f'], [70, 176, '#8fd0f0', '#2f6fd0'], [334, 128, '#9fe0a8', '#1f6b3a'], [188, 232, '#c7a6f0', '#ffd84a']];
+    for (const [x, y, colour, stripe] of eggs) {
+      box(x - 1, y - 4, 3, 1, colour);
+      box(x - 2, y - 3, 5, 3, colour);
+      box(x - 1, y, 3, 1, colour);
+      box(x - 2, y - 2, 5, 1, stripe);
     }
   }
 
@@ -418,6 +539,10 @@ export function createScene(canvas) {
       part(-10, -3, 1, 1, ink); // nose
       part(5, -4, 4, 3, fur); // tail wrapped round
       part(7, -4, 2, 1, shade);
+      if (christmasOn) {
+        part(-9, -8, 4, 2, '#d6342f'); // Santa hat
+        part(-10, -7, 2, 2, '#ffffff');
+      }
       const drift = frame % 6;
       box(x - 9 - (drift % 2), y - 10 - drift, 2, 1, '#ffffff'); // z z z
       box(x - 12 + (drift % 2), y - 14 - drift, 3, 1, '#ffffff');
@@ -448,6 +573,11 @@ export function createScene(canvas) {
       const wag = happy && frame % 2 ? 1 : 0;
       part(-10, -13 + sit + wag, 3, 6, fur); // bushy tail
       part(-10, -13 + sit + wag, 2, 2, shade);
+      if (christmasOn) {
+        part(5, -17 + sit, 5, 3, '#d6342f'); // Santa hat
+        part(4, -15 + sit, 7, 1, '#ffffff');
+        part(9, -18 + sit, 2, 2, '#ffffff');
+      }
     }
     drawHeart(dog, time);
   }
@@ -475,6 +605,11 @@ export function createScene(canvas) {
       box(x + 5 + sway, y - 2, 7, 2, '#e9e6dd'); // mop head
       box(x + 5 + sway, y, 7, 1, '#c9c5b8');
     }
+    if (christmasOn) {
+      box(x - 3, y - 11, 6, 3, '#d6342f'); // Santa hat
+      box(x - 4, y - 9, 8, 1, '#ffffff');
+      box(x + 2, y - 13, 2, 2, '#ffffff');
+    }
     drawHeart(claude, time);
   }
 
@@ -492,6 +627,9 @@ export function createScene(canvas) {
 
   function draw(time) {
     const frame = reducedMotion ? 0 : Math.floor(time / 340);
+    const today = new Date();
+    christmasOn = seasonOn(seasons.christmas, isDecember(today));
+    rabbitOn = seasonOn(seasons.rabbit, isEasterWeek(today));
     drawRoom(time, frame);
     drawSpill(time);
     const items = [];
@@ -532,6 +670,11 @@ export function createScene(canvas) {
     items.push({ y: ball.y - 9, paint: () => drawBall(time) });
     items.push({ y: dog.y - 8, paint: () => drawDog(time, frame) });
     items.push({ y: claude.y - 8, paint: () => drawClaude(time, frame) });
+    if (christmasOn) items.push({ y: 224, paint: () => drawTree(frame) });
+    if (rabbitOn) {
+      items.push({ y: 0, paint: drawEggs });
+      items.push({ y: rabbit.y - 6, paint: () => drawRabbit(time) });
+    }
     items.sort((first, second) => first.y - second.y).forEach((item) => item.paint());
     for (const piece of confetti) box(piece.x, piece.y, 2, 2, piece.colour);
   }
@@ -599,7 +742,7 @@ export function createScene(canvas) {
   function stepPet(pet, time, delta) {
     if (pet.state === 'walk') {
       const zooming = time < (pet.zoomUntil || 0);
-      const speed = zooming ? 95 : pet.fetching ? 70 : pet.kind === 'dog' ? 26 : 16;
+      const speed = zooming ? 95 : pet.fetching ? 70 : pet.kind === 'dog' ? 26 : pet.kind === 'rabbit' ? 22 : 16;
       if (!pet.points.length || (advance(pet, speed, delta) && !pet.points.length)) {
         if (pet.fetching) {
           pet.fetching = false;
@@ -632,7 +775,7 @@ export function createScene(canvas) {
       if (reached?.pause) walker.pauseUntil = time + reached.pause;
       reached?.arrive?.(walker, time);
     }
-    for (const pet of pets) stepPet(pet, time, delta);
+    for (const pet of livePets()) stepPet(pet, time, delta);
     for (let index = beams.length - 1; index >= 0; index -= 1) if (time - beams[index].start >= BEAM_TIME) beams.splice(index, 1);
     if (guestUntil && time >= guestUntil) {
       guestUntil = 0; // the visit is over: beam out
@@ -671,7 +814,7 @@ export function createScene(canvas) {
     const y = ((event.clientY - bounds.top) / bounds.height) * HEIGHT;
     const spot = ballPosition(performance.now());
     const overBall = Math.abs(x - spot.x) <= 6 && Math.abs(y - (spot.y - 3 - spot.height)) <= 6;
-    const overPet = pets.some((candidate) => Math.abs(x - candidate.x) <= 11 && Math.abs(y - (candidate.y - 6)) <= 10);
+    const overPet = livePets().some((candidate) => Math.abs(x - candidate.x) <= 11 && Math.abs(y - (candidate.y - 6)) <= 10);
     const overCooler = x >= 357 && x <= 375 && y >= 28 && y <= 58;
     const overPlant = PLANTS.some(([plantX, plantY]) => Math.abs(x - plantX) <= 7 && y >= plantY - 14 && y <= plantY + 7);
     canvas.style.cursor = overBall || overPet || overCooler || overPlant ? 'pointer' : '';
@@ -688,7 +831,7 @@ export function createScene(canvas) {
       throwBall(now);
       return;
     }
-    const pet = pets.find((candidate) => Math.abs(x - candidate.x) <= 11 && Math.abs(y - (candidate.y - 6)) <= 10);
+    const pet = livePets().find((candidate) => Math.abs(x - candidate.x) <= 11 && Math.abs(y - (candidate.y - 6)) <= 10);
     if (!pet && x >= 357 && x <= 375 && y >= 28 && y <= 58) {
       spillWater(now);
       return;
@@ -723,6 +866,9 @@ export function createScene(canvas) {
   }
 
   return {
+    setSeasons(value) {
+      if (value && typeof value === 'object') seasons = { ...seasons, ...value };
+    },
     setLatitude(value) {
       if (Number.isFinite(value)) latitude = Math.max(-66, Math.min(66, value));
     },

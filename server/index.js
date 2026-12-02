@@ -131,6 +131,7 @@ const snapshot = () => ({
   payload: {
     ...(office ? office.snapshot() : setupSnapshot()),
     terminal: Boolean(config.allowTerminal),
+    seasons: config.seasons || {},
     projects: registry.projects.map(({ id, name }) => ({ id, name })),
   },
 });

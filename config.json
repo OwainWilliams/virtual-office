@@ -2,6 +2,10 @@
   "port": 4700,
   "latitude": 51.5,
   "allowTerminal": false,
+  "seasons": {
+    "christmas": "auto",
+    "rabbit": "auto"
+  },
   "officeName": "Virtual Office",
   "ownerName": "Boss",
   "jiraSite": "",

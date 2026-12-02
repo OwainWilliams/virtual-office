@@ -522,6 +522,7 @@ function handle({ type, payload }) {
     state.terminal = Boolean(payload.terminal);
     state.projectFolder = payload.projectFolder || '';
     scene.setLatitude(payload.latitude); // sets how long the windows stay light
+    scene.setSeasons(payload.seasons); // Christmas decorations and the Easter rabbit
     state.agents = Object.fromEntries(payload.agents.map((agent) => [agent.id, agent]));
     state.chat = payload.chat;
     state.questions = payload.questions;
