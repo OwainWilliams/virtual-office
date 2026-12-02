@@ -190,9 +190,11 @@ Once Claudiu is in:
 
 ## Projects
 
-The office works on one project at a time. Pick it from the Project list in the header, or
-use "Add project" (name, full folder path, optional Jira key). Each project keeps its own
-chat, logs and agent conversations. You can only switch while everyone is idle.
+Every project has its own team, so several projects can run at once. Pick one from the
+Project list in the header, or use "Add project" (name, full folder path, optional Jira key).
+Each project keeps its own chat, logs and agent conversations. Switching only changes which
+office you are looking at: the one you leave carries on working, and the list marks it
+"(working)". Open the page in a second window to watch two offices side by side.
 
 A `projects` list in `config.local.json` seeds the list on first run; after that it lives in
 `data/projects.json`.

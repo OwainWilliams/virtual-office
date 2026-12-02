@@ -517,6 +517,18 @@ byId('terminal-close').addEventListener('click', () => byId('terminal-dialog').c
 
 // ---- live connection ------------------------------------------------------
 
+// Every project keeps its own team working, so the picker shows which ones are busy right now.
+function renderProjects(projects) {
+  byId('project').replaceChildren(
+    ...projects.map((project) => {
+      const option = element('option', '', project.busy && project.id !== state.project ? `${project.name} (working)` : project.name);
+      option.value = project.id;
+      option.selected = project.id === state.project;
+      return option;
+    }),
+  );
+}
+
 function handle({ type, payload }) {
   if (type === 'snapshot') {
     state.owner = payload.owner;
@@ -537,20 +549,15 @@ function handle({ type, payload }) {
     state.boardLinkLabel = payload.boardLinkLabel;
     renderBoard();
     byId('demo').hidden = !payload.demo;
-    byId('project').replaceChildren(
-      ...payload.projects.map((project) => {
-        const option = element('option', '', project.name);
-        option.value = project.id;
-        option.selected = project.id === payload.project;
-        return option;
-      }),
-    );
+    renderProjects(payload.projects);
     if (byId('drawer').open) byId('drawer').close();
     renderFloor();
     renderChat();
     byId('project-welcome').hidden = !state.setup;
     byId('project-cancel').hidden = state.setup;
     if (state.setup && !byId('project-dialog').open) byId('project-dialog').showModal();
+  } else if (type === 'projects') {
+    renderProjects(payload);
   } else if (type === 'terminal') {
     terminalEvent(payload);
   } else if (type === 'agent') {

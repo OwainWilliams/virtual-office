@@ -34,6 +34,10 @@ function saveRegistry() {
 }
 
 // Windows and macOS file systems ignore case by default; Linux does not.
+const isInside = (parent, child) => {
+  const relative = path.relative(path.resolve(parent), path.resolve(child));
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+};
 const sameFolder = (a, b) => {
   const [one, two] = [path.resolve(a), path.resolve(b)];
   return process.platform === 'linux' ? one === two : one.toLowerCase() === two.toLowerCase();
@@ -52,9 +56,10 @@ function addProject(name, folder, jiraKey) {
   let id = slug;
   for (let count = 2; registry.projects.some((project) => project.id === id); count += 1) id = `${slug}-${count}`;
   registry.projects.push({ id, name, path: resolved, jiraKey: jiraKey || '' });
-  if (!office) registry.active = id;
+  const first = !registry.active;
+  if (first) registry.active = id;
   saveRegistry();
-  if (!office) office = openOffice();
+  if (first) openOffice(id);
   return null;
 }
 
@@ -82,8 +87,11 @@ app.post('/adopt', express.json({ limit: '10kb' }), (request, response) => {
   if (request.get('origin') || given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
     return response.status(403).json({ ok: false, error: 'Not allowed.' });
   }
-  if (!office) return response.status(400).json({ ok: false, error: 'Add your first project in the office before moving a session in.' });
-  const result = office.adopt(request.body || {});
+  if (!registry.active) return response.status(400).json({ ok: false, error: 'Add your first project in the office before moving a session in.' });
+  // The session joins the office whose project holds its folder, otherwise the one last in view.
+  const folder = String(request.body?.cwd || '');
+  const owner = registry.projects.find((project) => folder && isInside(project.path, folder));
+  const result = openOffice(owner ? owner.id : registry.active).adopt(request.body || {});
   return response.status(result.ok ? 200 : 400).json(result);
 });
 
@@ -98,18 +106,35 @@ const sockets = new WebSocketServer({
   verifyClient: ({ origin }) => allowedOrigins.has(origin),
 });
 
+// Every project keeps its own office running, so one can be busy while you look at another. Each socket
+// views one project and only hears about that one; the list of projects (and who is busy) goes to everyone.
+const send = (client, message) => client.readyState === 1 && client.send(JSON.stringify(message));
 const broadcast = (message) => {
-  const data = JSON.stringify(message);
-  for (const client of sockets.clients) if (client.readyState === 1) client.send(data);
+  for (const client of sockets.clients) send(client, message);
+};
+const broadcastTo = (projectId, message) => {
+  for (const client of sockets.clients) if (client.projectId === projectId) send(client, message);
 };
 
 // The terminal behind your own name tag. Off unless the config turns it on: it runs any command you type.
 const terminal = new Terminal((kind, text = '', code) => broadcast({ type: 'terminal', payload: { kind, text, code } }));
 
-const openOffice = () =>
-  new Office(config, registry.projects.find((project) => project.id === registry.active), dataDirectory, broadcast);
-// With no project yet the office stays closed and the page asks for the first one.
-let office = registry.active ? openOffice() : null;
+const offices = new Map(); // project id -> Office, opened the first time the project is used
+function openOffice(id) {
+  if (!offices.has(id)) {
+    const project = registry.projects.find((item) => item.id === id);
+    if (!project) return null;
+    offices.set(id, new Office(config, project, dataDirectory, (message) => broadcastTo(id, message)));
+  }
+  return offices.get(id);
+}
+const viewed = (socket) => offices.get(socket.projectId) || null;
+
+const projectList = () =>
+  registry.projects.map(({ id, name }) => ({ id, name, busy: Boolean(offices.get(id)?.busy()) }));
+
+// Open the one last in view; the rest open when first visited, or when adopt needs them.
+if (registry.active) openOffice(registry.active);
 
 const setupSnapshot = () => ({
   officeName: config.officeName || null,
@@ -126,28 +151,28 @@ const setupSnapshot = () => ({
   backlog: null,
 });
 
-const snapshot = () => ({
+const snapshot = (office) => ({
   type: 'snapshot',
   payload: {
     ...(office ? office.snapshot() : setupSnapshot()),
     terminal: Boolean(config.allowTerminal),
     seasons: config.seasons || {},
-    projects: registry.projects.map(({ id, name }) => ({ id, name })),
+    projects: projectList(),
   },
 });
 
-function switchProject(id) {
-  if (!office || id === registry.active || !registry.projects.some((project) => project.id === id)) return null;
-  if (office.busy()) return 'The team is still working. Wait until everyone is idle (or stop everyone) before switching project.';
-  office.flush();
-  registry.active = id;
-  saveRegistry();
-  office = openOffice();
-  return null;
-}
+// Tell everyone when a project starts or stops being busy, so the picker can show it.
+let lastBusy = '';
+setInterval(() => {
+  const list = JSON.stringify(projectList());
+  if (list === lastBusy) return;
+  lastBusy = list;
+  broadcast({ type: 'projects', payload: JSON.parse(list) });
+}, 1500);
 
 sockets.on('connection', (socket) => {
-  socket.send(JSON.stringify(snapshot()));
+  socket.projectId = registry.active;
+  send(socket, snapshot(viewed(socket)));
   socket.on('message', (raw) => {
     let message;
     try {
@@ -159,6 +184,7 @@ sockets.on('connection', (socket) => {
     const text = field('text', 8000);
     const notice = (problem) => socket.send(JSON.stringify({ type: 'notice', payload: problem }));
 
+    const office = viewed(socket);
     if (!office && !['addProject'].includes(message.type)) return notice('Add your first project to open the office.');
     if (message.type === 'terminal' && text) {
       if (!config.allowTerminal) notice('The terminal is turned off. Set "allowTerminal": true in config.local.json and restart the office.');
@@ -172,29 +198,41 @@ sockets.on('connection', (socket) => {
     if (message.type === 'stopAgent' && field('id', 64)) office.stopAgent(field('id', 64));
     if (message.type === 'routine' && ['standup', 'endOfDay'].includes(message.kind)) office.routine(message.kind);
     if (message.type === 'project') {
-      const problem = switchProject(field('id', 64));
-      if (problem) notice(problem);
-      else broadcast(snapshot());
+      const next = openOffice(field('id', 64));
+      if (!next) notice('That project is not in the list.');
+      else {
+        // Only this window moves. The office it leaves keeps working.
+        socket.projectId = next.project.id;
+        registry.active = next.project.id;
+        saveRegistry();
+        send(socket, snapshot(next));
+      }
     }
     if (message.type === 'addProject') {
       const problem = addProject(field('name', 60), field('path', 400), field('jiraKey', 20));
       if (problem) notice(problem);
-      else broadcast(snapshot());
+      else {
+        socket.projectId = registry.active;
+        for (const client of sockets.clients) send(client, snapshot(viewed(client)));
+      }
     }
   });
 });
 
-// Optional daily routines for the active project, at the times set in config.json ("09:00").
+// Optional daily routines for every open project, at the times set in config.json ("09:00").
 // Each runs once a day, within the hour after its time, so opening the office late does not fire it.
 setInterval(() => {
-  if (!office) return;
   const now = new Date();
   const minutes = now.getHours() * 60 + now.getMinutes();
   for (const [kind, setting] of [['standup', 'standupTime'], ['endOfDay', 'endOfDayTime']]) {
     const match = /^(\d{1,2}):(\d{2})$/.exec(config.routines?.[setting] || '');
     if (!match) continue;
     const due = Number(match[1]) * 60 + Number(match[2]);
-    if (minutes >= due && minutes < due + 60 && office.lastRoutine[kind] !== office.today()) office.routine(kind);
+    if (minutes < due || minutes >= due + 60) continue;
+    for (const project of registry.projects) {
+      const office = offices.get(project.id);
+      if (office && office.lastRoutine[kind] !== office.today()) office.routine(kind);
+    }
   }
 }, 30000);
 
