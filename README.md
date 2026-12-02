@@ -129,20 +129,13 @@ Each person has a colour (the shirt colour you see on the floor) and a small fac
 
 ## Seasonal extras
 
-Two small extras follow the calendar. Each takes `true` (always on), `false` (always off) or `"auto"` (follow
-the date, the default), under `seasons` in `config.json` or your `config.local.json`:
+The office dresses up for a couple of times of year. If you would rather it did not, or want a bit of it all year,
+set these in `config.local.json` (`"auto"` follows the date, the default):
 
 ```json
 { "seasons": { "christmas": "auto", "rabbit": "auto" } }
 ```
 
-- **`christmas`** (all of December on `"auto"`): fairy lights along the back wall, a wreath, snow at the windows,
-  a decorated tree with presents, baubles and a star on every plant, and Santa hats on the dog and the pet Claude.
-- **`rabbit`** (Easter week on `"auto"`, from the Sunday before Easter to Easter Monday): a rabbit hops about the
-  floor, and painted eggs are hidden around it. Click the rabbit to give it a pat, like the other pets.
-
-Set `"rabbit": true` to keep the rabbit all year, or `"christmas": false` to turn the decorations off. Restart the
-office after changing the config, then refresh the page.
 ## A terminal behind your name
 
 Click your own name tag to open a terminal in the project folder. Type any command and press Enter; the output
@@ -192,12 +185,7 @@ Once Claudiu is in:
   (or whichever) until the task ends.
 - A laptop lid turns red while that task's latest test run is failing, and shows a green
   light once it passes.
-- Click the ball and the dog runs to it, picks it up in its mouth and brings it back to your office door. Every minute or two the pet Claude throws it for the dog too.
-- In December, click the Christmas tree and everyone who is idle (and you) walks to the middle of the floor for a snowball fight.
-- When a pull request is merged, confetti falls and the dog gets the zoomies.
-- The contractor beams in and out like a transporter when a review starts and ends.
-- Click any plant and the contractor drops in for 30 seconds, even with no review to do.
-- Click the water cooler and it spills; the pet Claude spark hurries over with a mop and cleans it up.
+- There are a few small surprises on the floor. Try clicking things.
 - The windows follow your clock and the time of year: daylight, a golden dawn and dusk, and stars at night. Sunrise and sunset are worked out from `latitude` in your config (51.5 by default, which is London), so a winter evening is dark by about four.
 
 ## Projects
