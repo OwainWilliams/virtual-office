@@ -69,6 +69,13 @@ The floor also has an office dog and a pet Claude spark that wander about, and i
 fetch a coffee from the kitchen now and then. Click either pet to give it a pat. These are
 decoration only and are switched off when your system asks for reduced motion.
 
+## Showing pictures
+
+To show the manager what you mean, paste a screenshot into the chat box, drop picture files on
+it, or press Attach (up to four PNG, JPEG, GIF or WebP files per message). Big ones are shrunk
+first. The manager sees them, and is given the saved file path so they can hand it to staff,
+who cannot see the chat. Pictures are kept in `data/images/` for each project.
+
 ## Talking to one agent directly
 
 Click an agent's name tag to open their log. The box at the bottom sends them a message

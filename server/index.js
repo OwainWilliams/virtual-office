@@ -95,6 +95,15 @@ app.post('/adopt', express.json({ limit: '10kb' }), (request, response) => {
   return response.status(result.ok ? 200 : 400).json(result);
 });
 
+// Pictures attached in the chat. Only the names this app made (a UUID and a picture extension) are served.
+app.get('/images/:project/:file', (request, response) => {
+  const { project, file } = request.params;
+  if (!/^[a-z0-9-]+$/.test(project) || !/^[0-9a-f-]{36}\.(png|jpg|gif|webp)$/.test(file)) return response.sendStatus(404);
+  return response.sendFile(path.join(dataDirectory, 'images', project, file), { dotfiles: 'deny' }, (error) => {
+    if (error && !response.headersSent) response.sendStatus(404);
+  });
+});
+
 // Browsers ask for /favicon.ico on their own; answer with the same icon.
 app.get('/favicon.ico', (_request, response) => response.type('image/svg+xml').sendFile(path.join(root, 'public', 'favicon.svg')));
 const server = http.createServer(app);
@@ -196,7 +205,7 @@ sockets.on('connection', (socket) => {
       else terminal.run(text, office.project.path);
     }
     if (message.type === 'terminalStop' && config.allowTerminal) terminal.stop();
-    if (message.type === 'chat' && text) office.ownerMessage(text);
+    if (message.type === 'chat' && (text || message.images?.length)) office.ownerMessage(text, message.images);
     if (message.type === 'answer' && text && field('id', 64)) office.ownerAnswer(field('id', 64), text);
     if (message.type === 'direct' && text && field('id', 64)) office.directMessage(field('id', 64), text);
     if (message.type === 'stop') office.stopAll();

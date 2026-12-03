@@ -265,8 +265,24 @@ function renderChat() {
       node.append(label);
     }
     // Agents write lists, bold and links; your own messages are shown exactly as typed.
-    if (message.from === 'owner') node.append(message.text);
-    else {
+    if (message.from === 'owner') {
+      node.append(message.text);
+      if (message.images?.length) {
+        const pictures = element('div', 'pictures');
+        for (const url of message.images) {
+          const link = element('a');
+          link.href = url;
+          link.target = '_blank';
+          link.rel = 'noopener';
+          const image = element('img');
+          image.src = url;
+          image.alt = 'Picture you attached';
+          link.append(image);
+          pictures.append(link);
+        }
+        node.append(pictures);
+      }
+    } else {
       node.classList.add('rich');
       node.append(tintNames(rich(message.text)));
     }
@@ -279,11 +295,114 @@ function renderChat() {
   timeline.scrollTop = timeline.scrollHeight;
 }
 
+// ---- pictures in the chat -----------------------------------------------------
+// Paste, drop or attach up to four pictures. Big ones are shrunk first so they send quickly and the model
+// can read them (it works at about 1500 pixels across anyway).
+
+const MAX_PICTURES = 4;
+const MAX_SIDE = 1568;
+const SHRINK_ABOVE = 3 * 1024 * 1024;
+const pending = []; // { data (base64), url (for the preview) }
+
+function readBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function prepare(file) {
+  const bitmap = await createImageBitmap(file);
+  const long = Math.max(bitmap.width, bitmap.height);
+  if (long <= MAX_SIDE && file.size <= SHRINK_ABOVE) return file;
+  const scale = Math.min(1, MAX_SIDE / long);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#fff'; // JPEG has no transparency
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.88));
+}
+
+function renderAttachments() {
+  const strip = byId('attachments');
+  strip.hidden = !pending.length;
+  strip.replaceChildren(
+    ...pending.map((picture, index) => {
+      const thumb = element('div', 'thumb');
+      const image = element('img');
+      image.src = picture.url;
+      image.alt = `Attached picture ${index + 1}`;
+      const remove = element('button', '', '×');
+      remove.type = 'button';
+      remove.title = 'Remove this picture';
+      remove.setAttribute('aria-label', `Remove picture ${index + 1}`);
+      remove.addEventListener('click', () => {
+        URL.revokeObjectURL(picture.url);
+        pending.splice(pending.indexOf(picture), 1);
+        renderAttachments();
+      });
+      thumb.append(image, remove);
+      return thumb;
+    }),
+  );
+}
+
+async function addPictures(files) {
+  for (const file of files) {
+    if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) continue;
+    if (pending.length >= MAX_PICTURES) {
+      state.chat.push({ id: `notice-${Date.now()}`, at: Date.now(), from: 'system', text: `Up to ${MAX_PICTURES} pictures per message.` });
+      renderChat();
+      break;
+    }
+    try {
+      const blob = await prepare(file);
+      pending.push({ data: await readBase64(blob), url: URL.createObjectURL(blob) });
+      renderAttachments();
+    } catch {
+      // not a readable picture: skip it
+    }
+  }
+}
+
+byId('attach').addEventListener('click', () => byId('picture-file').click());
+byId('picture-file').addEventListener('change', (event) => {
+  addPictures([...event.target.files]);
+  event.target.value = '';
+});
+byId('input').addEventListener('paste', (event) => {
+  const files = [...(event.clipboardData?.files || [])].filter((file) => file.type.startsWith('image/'));
+  if (!files.length) return;
+  event.preventDefault(); // pasting a picture, not text
+  addPictures(files);
+});
+const composer = byId('composer');
+for (const name of ['dragenter', 'dragover']) {
+  composer.addEventListener(name, (event) => {
+    if (![...(event.dataTransfer?.types || [])].includes('Files')) return;
+    event.preventDefault();
+    composer.classList.add('dragging');
+  });
+}
+for (const name of ['dragleave', 'drop']) composer.addEventListener(name, () => composer.classList.remove('dragging'));
+composer.addEventListener('drop', (event) => {
+  event.preventDefault();
+  addPictures([...(event.dataTransfer?.files || [])]);
+});
+
 byId('composer').addEventListener('submit', (event) => {
   event.preventDefault();
   const input = byId('input');
-  if (!input.value.trim()) return;
-  send({ type: 'chat', text: input.value });
+  if (!input.value.trim() && !pending.length) return;
+  send({ type: 'chat', text: input.value, images: pending.map((picture) => ({ data: picture.data })) });
+  for (const picture of pending) URL.revokeObjectURL(picture.url);
+  pending.length = 0;
+  renderAttachments();
   input.value = '';
 });
 byId('input').addEventListener('keydown', (event) => {

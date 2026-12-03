@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { staffPrompt, managerPrompt } from './prompts.js';
 import { describeApproval } from './describe.js';
+import { saveImages, describeImages, promptContent } from './images.js';
 import { modelList, findModel, modelLabel, formatTokens } from './models.js';
 
 const STAFF = ['senior', 'junior', 'qa', 'pm', 'reviewer'];
@@ -193,14 +194,14 @@ class Agent {
   }
 
   /** Runs one turn and resolves with the agent's final text. */
-  async runTurn(prompt, { fresh = false } = {}) {
+  async runTurn(prompt, { fresh = false, images = [] } = {}) {
     this.abort = new AbortController(); // one per turn, so a stop only ever ends the turn it was aimed at
     if (this.office.demo) return this.runDemo(prompt);
     // A saved conversation belongs to one folder: moving to another worktree starts a new one.
     if (fresh || this.sessionPath !== this.place.path) this.sessionId = null;
     this.sessionPath = this.place.path;
     try {
-      return await this.runOnce(prompt, this.sessionId);
+      return await this.runOnce(prompt, this.sessionId, images);
     } catch (error) {
       if (this.abort?.signal.aborted) return 'Stopped by the owner before finishing.';
       if (this.sessionId) {
@@ -208,7 +209,7 @@ class Agent {
         this.note('error', `Could not resume the previous session (${error.message}). Starting a new one.`);
         this.sessionId = null;
         try {
-          return await this.runOnce(prompt, null);
+          return await this.runOnce(prompt, null, images);
         } catch (retryError) {
           return `Failed to run: ${retryError.message}`;
         }
@@ -217,12 +218,13 @@ class Agent {
     }
   }
 
-  async runOnce(prompt, resume) {
+  async runOnce(prompt, resume, images = []) {
     const { signal } = this.abort;
     let release;
     const finished = new Promise((resolve) => (release = resolve));
+    const content = promptContent(prompt, images);
     async function* input() {
-      yield { type: 'user', message: { role: 'user', content: prompt }, parent_tool_use_id: null, session_id: '' };
+      yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: '' };
       await finished; // keep the input stream open so tools and hooks keep working until the result
     }
     let result = '';
@@ -321,6 +323,7 @@ export class Office {
     this.demo = process.env.OFFICE_DEMO === '1';
     this.broadcast = broadcast;
     this.stateFile = path.join(dataDirectory, `state-${project.id}.json`);
+    this.imageFolder = path.join(dataDirectory, 'images', project.id);
     this.agents = {};
     for (const [id, definition] of Object.entries(config.agents)) this.agents[id] = new Agent(this, id, definition);
     this.chat = [];
@@ -524,10 +527,16 @@ today, what is still in progress and where it stands, what is waiting on the own
 
   // ---- owner -------------------------------------------------------------
 
-  ownerMessage(text) {
-    this.say('owner', text);
-    if (this.stopCommand(text)) return; // handled at once, without waiting for the manager's turn
-    this.enqueue({ from: 'owner', text: `[Message from ${this.config.ownerName}, the owner]\n${text}` });
+  ownerMessage(text, pictures = []) {
+    const images = saveImages(this.imageFolder, pictures);
+    if (!text && !images.length) return;
+    this.say('owner', text, images.length ? { images: images.map((image) => `/images/${this.project.id}/${image.file}`) } : {});
+    if (!images.length && this.stopCommand(text)) return; // handled at once, without waiting for the manager's turn
+    this.enqueue({
+      from: 'owner',
+      text: `[Message from ${this.config.ownerName}, the owner]\n${text || '(pictures only)'}${describeImages(images)}`,
+      images,
+    });
   }
 
   ownerAnswer(id, text) {
@@ -778,7 +787,7 @@ today, what is still in progress and where it stands, what is waiting on the own
         manager.set({ status: 'working', activity: fromOwner ? 'Reading your message' : 'Reading reports' });
         const reply = this.demo
           ? await this.demoManager(items)
-          : await manager.run(items.map((item) => item.text).join('\n\n'));
+          : await manager.run(items.map((item) => item.text).join('\n\n'), { images: items.flatMap((item) => item.images || []) });
         if (reply.startsWith('Failed to run')) {
           const hint = /authenticat|oauth|log ?in/i.test(reply)
             ? ' Sign in again: open a terminal, run "claude", type /login, then resend your message.'
