@@ -89,6 +89,19 @@ too. Restart the office after changing either file.
 
 Names and models are in `config.json`; override them in `config.local.json`.
 
+### Staying signed in
+
+The agents use your Claude sign-in. With many running at once, the sign-in can occasionally
+fail to refresh ("OAuth session expired"). The office retries once automatically. To stop it
+recurring, run `claude setup-token` in a terminal and put the long-lived token it prints in
+`config.local.json` (never committed):
+
+```json
+{ "oauthToken": "paste-the-token-here" }
+```
+
+Restart the office afterwards. Treat the token like a password.
+
 The floor also has an office dog and a pet Claude spark that wander about, and idle staff
 fetch a coffee from the kitchen now and then. Click either pet to give it a pat. These are
 decoration only and are switched off when your system asks for reduced motion.

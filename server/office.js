@@ -15,6 +15,8 @@ const REVIEWER_WRITES =
   /\bgh\s+pr\s+(review|comment|merge|close|edit|ready|reopen|create|checkout)\b|\bgh\s+issue\s+(comment|create|close|edit)\b|\bgh\s+api\b.*(\s-X\b|--method|\s-[fF]\b|--field|--raw-field|--input)|\bgit\s+(push|commit|merge|rebase|reset|checkout|switch|stash|add)\b/i;
 const LOG_LIMIT = 200;
 const CHAT_LIMIT = 500;
+const AUTH_ERROR = /authenticat|oauth|log ?in/i;
+const AUTH_RETRY_MS = 5000;
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 const clip = (text, length) => (text.length > length ? `${text.slice(0, length - 1)}…` : text);
 
@@ -160,6 +162,8 @@ class Agent {
           : staffPrompt(this.id, office.config, office.project, this.place),
       },
       settingSources: ['user', 'project', 'local'],
+      // A long-lived token (from "claude setup-token") never needs refreshing, so it cannot expire mid-run.
+      ...(office.config.oauthToken ? { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: office.config.oauthToken } } : {}),
       mcpServers: isManager
         ? { office: office.managerTools }
         : this.id === 'pm' ? { office: office.pmTools } : this.id === 'reviewer' ? { office: office.reviewerTools } : undefined,
@@ -201,20 +205,36 @@ class Agent {
     if (fresh || this.sessionPath !== this.place.path) this.sessionId = null;
     this.sessionPath = this.place.path;
     try {
-      return await this.runOnce(prompt, this.sessionId, images);
+      return await this.runWithAuthRetry(prompt, this.sessionId, images);
     } catch (error) {
       if (this.abort?.signal.aborted) return 'Stopped by the owner before finishing.';
-      if (this.sessionId) {
+      if (this.sessionId && !AUTH_ERROR.test(error.message)) {
         // A stale session id cannot be resumed: start a new conversation once.
         this.note('error', `Could not resume the previous session (${error.message}). Starting a new one.`);
         this.sessionId = null;
         try {
-          return await this.runOnce(prompt, null, images);
+          return await this.runWithAuthRetry(prompt, null, images);
         } catch (retryError) {
           return `Failed to run: ${retryError.message}`;
         }
       }
       return `Failed to run: ${error.message}`;
+    }
+  }
+
+  /**
+   * Several Claude processes refreshing the same sign-in at once can make one of them fail with
+   * an expired-session error even though another has just renewed it. Try once more shortly after.
+   */
+  async runWithAuthRetry(prompt, resume, images) {
+    try {
+      return await this.runOnce(prompt, resume, images);
+    } catch (error) {
+      if (this.abort?.signal.aborted || !AUTH_ERROR.test(error.message)) throw error;
+      this.note('error', 'Sign-in problem. Trying once more in a few seconds.');
+      await sleep(AUTH_RETRY_MS);
+      if (this.abort?.signal.aborted) throw error;
+      return this.runOnce(prompt, resume, images);
     }
   }
 
@@ -790,7 +810,7 @@ today, what is still in progress and where it stands, what is waiting on the own
           : await manager.run(items.map((item) => item.text).join('\n\n'), { images: items.flatMap((item) => item.images || []) });
         if (reply.startsWith('Failed to run')) {
           const hint = /authenticat|oauth|log ?in/i.test(reply)
-            ? ' Sign in again: open a terminal, run "claude", type /login, then resend your message.'
+            ? ' Sign in again: open a terminal, run "claude", type /login, then resend your message. To stop this recurring, set oauthToken in config.local.json (create one with "claude setup-token").'
             : '';
           this.say('system', `The manager could not run. ${reply}${hint}`);
         } else if (fromOwner && reply.trim()) this.say('manager', reply.trim());
