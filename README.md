@@ -49,8 +49,10 @@ its own window.
   `package.json`, set a `GH_TOKEN` with repo access and run `npm run release`; it uploads the
   installer and the `latest.yml` file the updater reads.
 - **Uninstall:** Windows Settings > Apps, or the Start menu entry.
-- The installer is not code-signed, so Windows SmartScreen may warn the first time: More info,
-  then Run anyway.
+- The installer is not code-signed (this is a hobby project), so Windows SmartScreen or
+  Defender may warn about it, or even flag it as a false positive. That is expected for
+  unsigned apps. Choose More info, then Run anyway, or build it yourself from source with
+  `npm run dist` if you would rather not trust a download.
 - Moving a Claude Code session in with `/office` talks to the running app. When you use the
   installed app, set `OFFICE_DATA` to `%APPDATA%\virtual-office\data` so the script finds its token.
 
