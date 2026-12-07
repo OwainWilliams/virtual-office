@@ -6,7 +6,7 @@
   "author": "Owain Williams",
   "homepage": "https://github.com/OwainWilliams/virtual-office",
   "private": true,
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "engines": {
     "node": ">=20"
   },

@@ -317,3 +317,10 @@ hot desk, review the pull request and leave again.
 - An approval that is pending when the app closes expires; the agent must be asked again.
 - Chat, logs and agent sessions are saved per project in `data/state-<project>.json`.
   Delete a file to start that project clean.
+
+## Licence
+
+MIT with the Commons Clause (see `LICENSE`). You can use, copy, modify and share it, but you
+may not sell it, which includes offering it as a paid product or paid hosting or support service
+whose value comes from this software. Because of that condition it is source-available, not open
+source in the strict sense.
