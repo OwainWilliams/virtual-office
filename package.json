@@ -1,16 +1,69 @@
 {
   "name": "virtual-office",
+  "productName": "Virtual Office",
   "version": "1.0.0",
+  "description": "A team of Claude agents working in a pixel-art office",
+  "author": "Owain Williams",
+  "homepage": "https://github.com/OwainWilliams/virtual-office",
   "private": true,
   "license": "MIT",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "type": "module",
-  "scripts": { "start": "node server/index.js" },
+  "main": "electron/main.mjs",
+  "scripts": {
+    "start": "node server/index.js",
+    "app": "electron .",
+    "dist": "electron-builder --win --publish never",
+    "release": "electron-builder --win --publish always"
+  },
+  "build": {
+    "appId": "com.virtualoffice.app",
+    "productName": "Virtual Office",
+    "asar": false,
+    "icon": "build/icon.png",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**",
+      "server/**",
+      "public/**",
+      "build/icon.png",
+      "config.json",
+      "package.json",
+      "LICENSE"
+    ],
+    "publish": {
+      "provider": "github",
+      "owner": "OwainWilliams",
+      "repo": "virtual-office"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "Virtual-Office-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Virtual Office",
+      "deleteAppDataOnUninstall": false
+    }
+  },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.331",
+    "electron-updater": "^6.8.11",
     "express": "^4.21.2",
     "ws": "^8.18.0",
     "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
   }
 }
-

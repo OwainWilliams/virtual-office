@@ -147,6 +147,9 @@ const projectList = () =>
     waiting: Boolean(offices.get(id)?.questions.some((question) => !question.answer)),
   }));
 
+// How many projects have a team at work. The desktop app asks before closing on top of running agents.
+app.get('/status', (_request, response) => response.json({ working: projectList().filter((project) => project.busy).length }));
+
 // Open the one last in view; the rest open when first visited, or when adopt needs them.
 if (registry.active) openOffice(registry.active);
 

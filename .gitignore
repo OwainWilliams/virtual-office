@@ -1,6 +1,9 @@
 # Dependencies
 node_modules/
 
+# Installer builds
+dist/
+
 # Local office data: chats, agent logs, session ids, project list
 data/
 

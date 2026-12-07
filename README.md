@@ -32,6 +32,28 @@ and resend your message.
 To try the office without real agents or token use, set `OFFICE_DEMO=1` first (PowerShell:
 `$env:OFFICE_DEMO = '1'; npm start`; macOS or Linux: `OFFICE_DEMO=1 npm start`).
 
+## Desktop app (Windows)
+
+Instead of `npm start` you can install it like any other program, with a desktop shortcut and
+its own window.
+
+- **Build the installer:** `npm install`, then `npm run dist`. It makes
+  `dist/Virtual-Office-Setup-<version>.exe`. Run it; there is nothing to configure.
+- **Run it:** use the Desktop or Start menu shortcut. Closing the window stops the office, and it
+  asks first if a team is still working.
+- **Your settings and chats** live in `%APPDATA%\virtual-office\` (open it from Office > Open
+  settings and data folder). `config.local.json` goes there too. Upgrading and uninstalling leave
+  that folder alone, so delete it by hand if you want a clean slate.
+- **Upgrade:** the app checks GitHub releases on start and offers a restart when there is a newer
+  version (Office > Check for updates does it on demand). To publish one, raise `version` in
+  `package.json`, set a `GH_TOKEN` with repo access and run `npm run release`; it uploads the
+  installer and the `latest.yml` file the updater reads.
+- **Uninstall:** Windows Settings > Apps, or the Start menu entry.
+- The installer is not code-signed, so Windows SmartScreen may warn the first time: More info,
+  then Run anyway.
+- Moving a Claude Code session in with `/office` talks to the running app. When you use the
+  installed app, set `OFFICE_DATA` to `%APPDATA%\virtual-office\data` so the script finds its token.
+
 ## Make it yours
 
 `config.json` holds the defaults. Put your own settings in `config.local.json` (same folder,
