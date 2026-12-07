@@ -320,7 +320,5 @@ hot desk, review the pull request and leave again.
 
 ## Licence
 
-MIT with the Commons Clause (see `LICENSE`). You can use, copy, modify and share it, but you
-may not sell it, which includes offering it as a paid product or paid hosting or support service
-whose value comes from this software. Because of that condition it is source-available, not open
-source in the strict sense.
+MIT (see `LICENSE`). You can use, copy, modify, share and sell it, as long as the copyright
+and licence notice stay with it.
