@@ -1,7 +1,7 @@
 {
   "name": "virtual-office",
   "productName": "Virtual Office",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A team of Claude agents working in a pixel-art office",
   "author": "Owain Williams",
   "homepage": "https://github.com/OwainWilliams/virtual-office",
