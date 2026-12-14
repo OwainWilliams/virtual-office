@@ -64,6 +64,8 @@ class Agent {
     this.place = { branch: null, path: office.project.path }; // where the current task runs
     this.mood = null; // null | 'failing' | 'passing': the result of this task's latest test run
     this.watched = new Map(); // tool call id -> 'test' | 'merge', resolved when its result arrives
+    this.openApprovals = 0; // approvals this agent is waiting on right now
+    this.beforeApproval = null; // their status and activity before the first of those
   }
 
   snapshot() {
@@ -139,10 +141,18 @@ class Agent {
       return deny('Blocked by office policy. Do not work around it; report it to the manager.');
     }
     if (config.needsOwnerApproval.some((pattern) => new RegExp(pattern, 'i').test(subject))) {
-      const previous = { status: this.status, activity: this.activity };
+      // An agent can ask for several approvals at once (parallel tool calls). Remember how they were
+      // before the first one and put that back only when the last is answered; otherwise a later
+      // request saves "waiting" as the state to go back to and the desk is stuck waiting for good.
+      if (this.openApprovals++ === 0) this.beforeApproval = { status: this.status, activity: this.activity };
       this.set({ status: 'waiting', activity: 'Waiting for approval' });
-      const approved = await this.office.requestApproval(this, toolName, input);
-      this.set(previous);
+      let approved;
+      try {
+        approved = await this.office.requestApproval(this, toolName, input);
+      } finally {
+        this.openApprovals -= 1;
+        if (this.openApprovals === 0 && this.status === 'waiting') this.set(this.beforeApproval);
+      }
       if (!approved) return deny('The owner declined this action. Report that to the manager.');
     }
     return {};

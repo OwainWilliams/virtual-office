@@ -246,10 +246,34 @@ function reportCard(message) {
   return node;
 }
 
+// Anything waiting on you is pinned above the conversation, so it cannot be buried under newer
+// messages or scrolled out of sight. Each card is drawn once and kept, so what you are typing in
+// one survives other cards arriving. Once answered, it drops into the conversation as a record.
+const needsYou = byId('needs-you');
+const pinnedCards = new Map(); // question id -> its card
+
+function renderPending() {
+  const pending = state.questions.filter((question) => !question.answer);
+  const ids = new Set(pending.map((question) => question.id));
+  for (const [id, card] of pinnedCards) {
+    if (ids.has(id)) continue;
+    card.remove();
+    pinnedCards.delete(id);
+  }
+  for (const question of pending) {
+    if (pinnedCards.has(question.id)) continue;
+    const card = questionCard(question);
+    pinnedCards.set(question.id, card);
+    needsYou.append(card);
+  }
+  needsYou.hidden = !pending.length;
+}
+
 function renderChat() {
+  renderPending();
   const items = [
     ...state.chat.map((message) => ({ at: message.at, message })),
-    ...state.questions.map((question) => ({ at: question.at, question })),
+    ...state.questions.filter((question) => question.answer).map((question) => ({ at: question.at, question })),
   ].sort((first, second) => first.at - second.at);
   const nodes = items.map(({ message, question }) => {
     if (question) return questionCard(question);
@@ -289,8 +313,6 @@ function renderChat() {
     return node;
   });
   if (!nodes.length) nodes.push(element('p', 'empty', 'Nothing yet. Tell the manager what you would like the team to work on.'));
-  const keepDraft = document.activeElement?.closest?.('.card .other');
-  if (keepDraft) return; // do not wipe an answer that is being typed; the next event re-renders
   timeline.replaceChildren(...nodes);
   timeline.scrollTop = timeline.scrollHeight;
 }
@@ -705,8 +727,6 @@ function handle({ type, payload }) {
       const manager = state.agents.manager?.name || 'Manager';
       notify(payload.kind === 'approval' ? `${manager} needs your approval` : `${manager} has a question`, payload.text);
     }
-    // Once a typed answer is recorded, let go of its input so the card can redraw as answered.
-    if (payload.answer && document.activeElement?.closest?.('.card .other')) document.activeElement.blur();
     renderFloor();
     renderChat();
   } else if (type === 'log') {
